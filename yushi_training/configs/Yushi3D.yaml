@@ -1,0 +1,83 @@
+sevir_used: &sevir
+  type: shanghai_multilayer
+  input_length: &input_length 10 
+  pred_length: &pred_length 20 
+  total_length: &total_length 30 
+  base_freq: 6min
+  data_dir: path/to/sevir
+
+dataset:
+  train:
+    <<: *sevir
+
+  valid:
+    <<: *sevir
+
+sampler:
+  type: DistributedSampler
+
+dataloader:
+  num_workers: 16 
+  pin_memory: False
+  prefetch_factor: 2
+  persistent_workers: True
+
+trainer:
+  batch_size: 7 
+  valid_batch_size: 8
+  max_epoch: &max_epoch 50
+  max_step: 100000
+
+model:
+  type: non_ar_model
+  params:
+    sub_model:
+      CorrFormerMultiLayer:
+        in_len: 10 
+        out_len: 20 
+        height: 461 
+        width: 461 
+
+    save_best: &loss_type avg-csi
+    use_ceph: False
+    ceph_checkpoint_path: "mpas:s3://sevir/checkpoint"
+    metrics_type: SEVIRSkillScore
+    preprocess_type: 'shanghai_multilayer'
+    threshold_list: [20, 25, 30, 35]
+    metrics_list: ['csi', 'csi-4-avg', 'csi-16-avg', 'csi-4-max', 'csi-16-max', 'bias',
+                               'csi-interval-1', 'csi-interval-2', 'csi-interval-3', 'csi-interval-4',
+                                'sucr', 'pod', 'hss']
+    data_type: fp32
+
+    visualizer:
+      visualizer_type: sevir_visualizer
+      visualizer_step: 8000
+
+    optimizer:
+      CorrFormerMultiLayer:
+        type: AdamW
+        params:
+          lr: 0.001
+          betas: [0.9, 0.999]
+          weight_decay: 0.00001
+          # eps: 0.000001
+
+    lr_scheduler:
+      CorrFormerMultiLayer:
+        by_step: True
+        sched: cosine
+        epochs: *max_epoch
+        min_lr: 0.00001
+        warmup_lr: 0.00001
+        warmup_epochs: 0.1
+        lr_noise: 
+        cooldown_epochs: 0
+
+    extra_params:
+      loss_type: WeightMSELoss
+      enabled_amp: False
+      log_step: 20
+      z_score_delta: False
+
+    wandb:
+      project_name: sevir
